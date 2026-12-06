@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetorica GBA MP2K Synth</title>
+<link rel="icon" href="./icon.webp" type="image/webp">
+<link rel="stylesheet" href="./synth.css">
+<main>
+<header><details id="project-menu"><summary aria-label="Menu">☰</summary><div class="menu-body">
+<fieldset><legend>New</legend><button id="new-cassette">New cassette…</button></fieldset>
+<fieldset><legend>Import</legend><button id="import-reference">GSF / DMG VGM…</button><button id="import-sample">WAV / preset JSON…</button><button id="import-cassette">Import cassette…</button></fieldset>
+<fieldset><legend>Export</legend><button id="export-cassette">Export cassette</button></fieldset></div></details><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div><label class="master-volume">Master <input id="master-volume" aria-label="Master volume" type="range" min="0" max="480" value="100"><output id="master-value" for="master-volume">100%</output></label></div></header>
+<input id="reference-files" type="file" multiple accept=".gsf,.minigsf,.gsflib,.vgm,.vgz" hidden>
+<input id="cassette-file" type="file" accept=".zip" hidden>
+<input id="import" type="file" multiple accept=".wav,.json" hidden>
+<output id="file-status" aria-live="polite"></output>
+<div class="workspace"><aside id="files-pane" aria-label="Files"><section><h2>Files</h2>
+<div class="file-actions"><label><input id="auto-apply" type="checkbox" checked> Auto apply</label>
+<button id="file-save" disabled>Save</button><button id="file-save-all" disabled>Save all</button><button id="file-discard" disabled>Discard</button></div>
+<div id="files"><details class="file-folder" open><summary>presets/</summary><div id="preset-files"></div></details>
+<details class="file-folder" open><summary>files/</summary><div id="sample-files"></div></details></div>
+<details class="file-folder" open><summary>songs/</summary><div id="song-files"></div><button id="new-song" disabled>+ Song</button></details>
+<details class="file-folder"><summary>code/</summary><div id="script-files"></div></details>
+<details class="file-folder"><summary>examples/</summary><div id="example-files"></div></details>
+</section></aside><div id="body-pane"><nav id="top-tabs" aria-label="Workspace"></nav>
+<nav id="chip-tabs" aria-label="SoundChip" hidden></nav>
+<div id="reference-panel" hidden><label>Reference track <select id="reference-track"></select></label>
+<button id="reference-play">Play</button> <button id="reference-stop" disabled>Stop</button> <output id="reference-status"></output></div>
+<details id="output-panel" open><summary>Output</summary><div role="group" aria-label="Output view"><button id="waveform" aria-pressed="true">Waveform</button><button id="spectrum" aria-pressed="false">Spectrum</button></div>
+<canvas id="output-plot" aria-label="Output waveform"></canvas></details><section id="track-panel"><div id="tracks" aria-label="Track"></div>
+<div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
+<label id="synth-preset-field">Preset <select id="synth-preset"></select> <small id="preset-target"></small></label>
+<nav id="mp2k-tabs" aria-label="MP2K editor"></nav>
+<section id="pcm-panel"><h2>PCM voices</h2><div id="reference-slots" hidden><strong>GSF · MP2K PCM voices</strong><table><thead><tr><th>Voice</th><th>Key</th><th>Envelope level</th><th>ADSR</th><th>Volume L / R</th><th>Read rate</th><th>Track vol / pan / bend</th></tr></thead><tbody></tbody></table></div><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
+<fieldset id="pcm-slot-detail" hidden><legend id="slot-name"></legend><span id="slot-source">Idle</span>
+<dl><dt>Read rate</dt><dd id="slot-rate">—</dd><dt>Sample position</dt><dd id="slot-position">—</dd><dt>Phase (raw)</dt><dd id="slot-phase">—</dd>
+<dt>Envelope</dt><dd id="slot-level">—</dd><dt>A / D / S / R</dt><dd id="slot-adsr">—</dd><dt>Echo level / frames left</dt><dd id="slot-tail">—</dd>
+<dt>Gain L / R</dt><dd id="slot-gain">—</dd></dl></fieldset>
+<details id="pcm-conflicts"><summary>Allocation history · last 12 conflicts</summary><ol id="pcm-conflict-log" reversed></ol></details>
+<p class="square-hint">Keyboard auditions PCM here. The track uses its assigned PSG voice in Code.</p>
+<div id="sample-editor" hidden>
+<strong id="kit-wave-target" hidden></strong><div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
+<small>Hold a keyboard note and drag a loop boundary to hear the range change. Root key and playback rate apply on the next note.</small>
+<div id="direct-pcm-controls"><label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
+<label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
+<label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label></div>
+<label><input id="loop" type="checkbox"> Loop</label>
+<label>Loop start (sample) <input id="start" type="number" min="0"></label>
+<label>Loop end (exclusive) <input id="end" type="number" min="1"></label>
+</div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
+<button id="copy-preset-js" hidden>Copy preset JS</button></div>
+<textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
+<section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label>
+<div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><output id="score-position">Idle</output></div>
+<table><thead><tr><th>Track</th><th>Bank / Program</th><th>Volume</th><th>Pan</th><th>Sounding notes</th></tr></thead><tbody id="score-tracks"></tbody></table>
+<fieldset id="arr-fields"><legend>Arrangement</legend>
+<label>Pattern name <input id="arr-name" placeholder="Pattern name"></label> <button id="arr-new">New pattern</button>
+<div id="arr-order-controls">
+<label>Pattern <select id="arr-pattern"></select></label> <button id="arr-add">Add to order</button>
+<label>Order <select id="arr-order"></select></label>
+<button id="arr-up">Move up</button> <button id="arr-down">Move down</button> <button id="arr-remove">Remove step</button>
+<label>Repeat <input id="arr-repeat" type="number" min="1" step="1" value="1"></label> <button id="arr-count">Set repeat</button>
+<div><label>Loop from <select id="arr-from"></select></label> <label>through <select id="arr-to"></select></label>
+<button id="arr-loop">Set loop</button> <button id="arr-clear">Clear loop</button></div>
+</div></fieldset>
+<form id="score-events"><fieldset id="event-fields"><legend>Track events</legend>
+<label id="event-pattern-label">Pattern <select id="event-pattern"></select></label>
+<label>Track <select id="event-track"></select></label>
+<label>Type <select id="event-kind"><option value="notes">Notes</option><option value="changes">Controls</option></select></label>
+<label>Event <select id="event-index"></select></label>
+<div id="event-data">
+<label>Start (ticks) <input id="event-tick" type="number" required min="0"></label>
+<span id="event-note-fields"><label>Length (ticks) <input id="event-duration" type="number" required min="1"></label>
+<label>Pitch <input id="event-pitch" required></label>
+<label>Velocity <input id="event-velocity" type="number" min="0" max="127" placeholder="Inherit"></label></span>
+<span id="event-control-fields"><label>Control <select id="event-control"></select></label>
+<label><span id="event-value-name">Value</span> <input id="event-value" type="number" required></label>
+<label id="event-second-label"><span id="event-second-name"></span> <input id="event-second" type="number" required></label></span>
+<button id="event-apply" type="submit">Add</button> <button id="event-delete" type="button">Delete</button>
+</div></fieldset></form>
+<details><summary>Edit song JSON</summary><textarea id="score-json" rows="12" aria-label="Song JSON" spellcheck="false"></textarea><button id="score-apply">Apply JSON</button></details><output id="score-message" aria-live="polite"></output>
+</section>
+<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="wave-envelope-note">Klonoa Wave levels · 2–5 quarter volume · 6–8 half volume · 0–1 and 9–15 silent.</p><div id="square-envelope"><strong id="env-name">Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
+<fieldset><legend>PCM pseudo echo · next note on this track</legend>
+<label>Level <input id="echo-level" type="range" min="0" max="255" value="0"> <output for="echo-level">0</output></label>
+<label>Frames <input id="echo-frames" type="range" min="0" max="255" value="0"> <output for="echo-frames">0</output></label></fieldset>
+<strong id="split-env-target" hidden></strong><div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
+<div class="envelope-readout"><span id="envelope-stage">idle</span>
+<meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
+<span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
+</section>
+<section id="lfo-panel" hidden><h2>Pitch LFO</h2>
+<label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
+<label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label>
+<div class="lfo-readout"><span>Phase <b id="lfo-phase">0</b> / 255</span><span>LFO offset <b id="lfo-offset">0</b> semitones</span><span title="Key shift + tune + bend + LFO. Fixed-rate PCM ignores pitch.">Track pitch shift <b id="lfo-effective">0</b> semitones</span></div></section>
+<section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><nav id="psg-tabs" role="tablist" aria-label="PSG sound">
+<button id="assign-square" role="tab" aria-controls="psg-editor">Square 1</button><button id="assign-square2" role="tab" aria-controls="psg-editor">Square 2</button><button id="assign-wave" role="tab" aria-controls="psg-editor">Wave</button><button id="assign-noise" role="tab" aria-controls="psg-editor">Noise</button></nav>
+<div id="psg-editor" role="tabpanel"><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
+<div id="noise-options" hidden>Next note <button id="noise-15">15-bit</button> <button id="noise-7">7-bit</button></div>
+<div id="psg-live"></div><output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
+<fieldset id="square-sweep"><legend>Frequency sweep · next note</legend>
+<label>Period <input id="sweep-period" type="range" min="0" max="7"><output></output></label>
+<button id="sweep-direction" type="button">Up</button>
+<label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
+<canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></div></section>
+<section id="group-panel" hidden><h2>Voice Group</h2><div><label>Bank <input id="group-bank" type="number" min="0" max="127" value="0"></label>
+<label>Program <input id="group-program" list="group-programs" type="number" min="0" max="127" value="0"></label>
+<datalist id="group-programs"></datalist><button id="use-program">Use</button> <button id="store-program">Store current voice</button>
+<output id="assigned-program"></output> <output id="group-status" role="status"></output></div>
+<div><label>Input key <input id="group-key" type="number" min="0" max="127" value="60"></label>
+<output id="group-tone"></output></div><button id="group-psg">PSG…</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
+<dialog id="kit-new-dialog" aria-labelledby="kit-new-title"><form id="kit-new-form">
+<h3 id="kit-new-title">New drum kit</h3>
+<label>File name <input id="kit-new-name" required autocomplete="off" autofocus></label>
+<div id="split-new-fields" hidden>
+<label>Lower WAV <select id="split-new-lower"></select></label>
+<label>Upper sound <select id="split-new-upper"></select></label>
+<label>Upper range starts at <select id="split-new-note"></select></label></div>
+<button type="button" id="kit-new-cancel">Cancel</button> <button>Create</button>
+</form></dialog><details id="kit-add" hidden><summary>+ Add key</summary>
+<label>Input key <select id="kit-free-key"></select></label>
+<label>Sound <select id="kit-sound"><option value="pcm">PCM</option><option value="noise">Noise</option><option value="square1">Square 1</option><option value="square2">Square 2</option><option value="wave">Wave</option></select></label>
+<button id="kit-add-confirm">Add</button></details><div id="split-editor" hidden><div id="split-ranges" role="group" aria-label="Key ranges"></div>
+<span id="split-boundary">Boundary <button id="split-down" aria-label="Lower split point">−</button> <output id="split-note"></output>
+<button id="split-up" aria-label="Raise split point">+</button></span>
+<button id="split-divide">Split range…</button> <button id="split-merge">Merge…</button>
+<dialog id="merge-dialog" aria-labelledby="merge-title"><form id="merge-form">
+<h3 id="merge-title">Merge ranges</h3>
+<label>Merge with <select id="merge-neighbor"></select></label>
+<p>Result <output id="merge-result"></output></p>
+<button type="button" id="merge-cancel">Cancel</button> <button>Merge</button></form></dialog>
+<dialog id="split-divide-dialog" aria-labelledby="split-divide-title"><form id="split-divide-form">
+<h3 id="split-divide-title">Split range</h3><label>New range starts at <select id="split-divide-note"></select></label>
+<button type="button" id="split-divide-cancel">Cancel</button> <button>Split</button></form></dialog>
+<div><label>Sound <select id="split-sound"></select></label></div>
+<span id="split-noise-field" role="group" aria-label="Split noise width" hidden>Width <button id="split-width-7">7-bit</button> <button id="split-width-15">15-bit</button></span>
+</div>
+<p id="kit-keys" hidden></p><div id="kit-editor" hidden>
+<button id="kit-delete"></button> <span>Play key <button id="kit-key-down" aria-label="Decrease play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase play key">+</button></span>
+<span id="kit-pcm-field" hidden><label>WAV preset <select id="kit-wav"></select></label>
+<label><input id="kit-use-wav-pan" type="checkbox">Use WAV pan</label>
+<label>Drum pan <input id="kit-pan" type="range" min="0" max="127"></label> <output id="kit-pan-value" for="kit-pan"></output></span>
+<span id="kit-noise-field" role="group" aria-label="Noise width">Width <button id="kit-width-7">7-bit</button> <button id="kit-width-15">15-bit</button></span>
+</div><div id="split-square-field" hidden><label>Duty <select id="split-duty"><option value="0">12.5%</option><option value="1">25%</option><option value="2">50%</option><option value="3">75%</option></select></label>
+<span id="split-sweep-field"><label>Sweep period <input id="split-sweep-period" type="number" min="0" max="7"></label>
+<label>Down <input id="split-sweep-down" type="checkbox"></label>
+<label>Shift <input id="split-sweep-shift" type="number" min="0" max="7"></label></span></div>
+<div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
+<canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit mapped Wave"></canvas></div>
+<div id="assignments"></div></section>
+<section id="setting-panel" hidden><label><input id="protect-presets" type="checkbox" checked> Save PCM, kit and split edits to CH1–CH16 presets only</label><fieldset><legend>MP2K sound mode · all PCM voices</legend>
+<label>PCM master <input id="pcm-master" type="range" min="0" max="15" value="15"> <output for="pcm-master">15</output></label>
+<label>Reverb depth <input id="reverb-depth" type="range" min="0" max="127" value="64"> <output for="reverb-depth">64</output></label></fieldset><label>PCM output rate <select id="output-rate"></select></label> <label>PCM voices <select id="voice-limit"></select></label></section>
+<section id="mixer-panel" hidden><label>GBA Direct Sound <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label> <label>DMG APU <input id="apu-volume" type="range" min="0" max="480" value="100"><output id="apu-value">100%</output></label></section>
+<section id="dmgapu-panel" aria-label="DMG APU" hidden>
+<div id="apu-live"></div><table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th><th>Period / Noise</th><th>Route</th><th>Sweep</th><th>Output gain L / R</th></tr></thead><tbody></tbody></table></section>
+<section id="direct-panel" aria-label="GBA Direct Sound" hidden>
+<p>Signed 8-bit PCM (−128…127) · <span id="fifo-timing"></span></p>
+<figure><figcaption>FIFO A · Right</figcaption><canvas id="fifo-a" width="512" height="72" aria-label="FIFO A signed 8-bit PCM waveform"></canvas></figure>
+<figure><figcaption>FIFO B · Left</figcaption><canvas id="fifo-b" width="512" height="72" aria-label="FIFO B signed 8-bit PCM waveform"></canvas></figure>
+</section>
+<nav id="bottom-tabs" aria-label="Performance"></nav>
+<section id="keyboard-panel"><div class="key-options">
+<label>Velocity <input id="key-velocity" type="range" min="0" max="127" value="100"><output>100</output></label>
+<label>Priority <input id="key-priority" type="range" min="0" max="255" value="8"><output>8</output></label>
+</div><div class="fret-tools"><div id="instruments"></div><button id="piano">Piano</button></div>
+<div id="fret-options" class="fret-tools"><button id="oct-down" aria-label="Lower octave">−</button><output id="octave"></output><button id="oct-up" aria-label="Raise octave">+</button><output id="fret-position"></output><div id="positions"></div><div id="strings" aria-label="Strings"></div></div>
+<div class="performance-input"><label>Pitch<input id="key-pitch" type="range" min="-64" max="63" value="0"></label><label>Mod<input id="key-mod" type="range" min="0" max="127" value="0"></label><div class="performance-notes"><div id="fret-keys"></div><div id="piano-keys" hidden><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></div></div></div></section>
+<section id="code-panel" hidden><div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="bgm-effect">Bass and signal · BGM / SFX</option><option value="pattern-round">Pattern round</option><option value="scheduled-echo">Scheduled echo · ticks to updates</option><option value="pitch-lfo">Pitch LFO · one held note</option><option value="tempo-duet">Tempo duet</option><option value="pocket-relay">Pocket Relay · PCM / Square / Noise</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label><output id="status" aria-live="polite">Idle</output></div>
+<div id="song-transport" class="transport" hidden>
+  <button id="song-pause">Pause</button><button id="song-replay">Replay</button>
+  <label>Update <input id="song-position" type="number" min="0" step="1" value="0" style="width:7em"></label>
+  <button id="song-seek">Seek</button><output id="song-clock"></output>
+</div>
+<textarea aria-label="JavaScript performance code" id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH2, "/demo-bass.wav.json");
+pcm.setPreset(CH3, "/demo-kick.wav.json");
+pcm.setPan(CH3, 64);
+pcm.setVolume(CH3, 100);
+pcm.setVolume(CH2, 110);
+pcm.setPan(CH2, 0);
+pcm.setBendRange(CH2, 2);
+pcm.setPitchBend(CH2, 0);
+pcm.noteOn(CH2, "C2");
+for (let step = 0; step &lt; 32; step++) {
+  if (step === 12) pcm.setBendRange(CH2, 12);
+  pcm.setPitchBend(CH2, Math.round(63 * Math.sin(step * 2 * Math.PI / 31)));
+  pcm.setPan(CH2, Math.round(127 * step / 31));
+  pcm.setVolume(CH2, Math.round(110 * (1 - step / 31)));
+  if (step % 4 === 0) pcm.noteOn(CH3, "C4");
+  await sleep(0.1);
+}
+pcm.noteOff(CH2);</textarea>
+<div id="code-editor"></div><small id="editor-note" role="status" hidden></small>
+<template id="noise-code">const mp2k = await useSoundChip("mp2k");
+const envelope = {attack:0, decay:1, sustain:3, release:1};
+/** @type {(7|15)[]} */
+const widths = [15, 7, 15, 7];
+for (const width of widths) {
+  mp2k.setNoise(CH4, width, envelope);
+  await mp2k.scheduleNotes([
+    {frame:0, track:CH4, note:67},
+    {frame:6, track:CH4, note:67, off:true}
+  ]);
+  await sleep(0.15);
+}</template>
+<template id="loop-bass-code">const pcm = await useSoundChip("mp2k");
+pcm.setVolume(CH1, 105);
+pcm.setPan(CH1, 64);
+pcm.setPitchBend(CH1, 0);
+pcm.setPseudoEcho(CH1, 0, 0);
+pcm.setReverb(0);
+/** @type {("pitched"|"fixed")[]} */
+const rates = ["pitched", "fixed"];
+for (const playbackRate of rates) {
+  pcm.setPreset(CH1, "/demo-loop-bass.wav.json", {playbackRate, show: true});
+  // Compare C3 and C4. Watch the cursor keep looping during release.
+  await pcm.scheduleNotes([
+    {frame: 0, track: CH1, note: "C3"},
+    {frame: 45, track: CH1, note: "C3", off: true},
+    {frame: 98, track: CH1, note: "C4"},
+    {frame: 175, track: CH1, note: "C4", off: true}
+  ]);
+  await sleep(0.85);
+}</template>
+<template id="playback-code">const pcm = await useSoundChip("mp2k");
+pcm.setReverb(0);
+pcm.setVolume(CH3, 110);
+pcm.setPan(CH3, 64);
+pcm.setPitchBend(CH3, 0);
+// Run again at a different PCM output rate to compare the fixed kicks.
+/** @type {("pitched"|"fixed")[]} */
+const rates = ["pitched", "fixed"];
+for (const playbackRate of rates) {
+  pcm.setPreset(CH3, "/demo-kick.wav.json", {playbackRate});
+  for (const note of ["C3", "C4", "C5"]) {
+    pcm.noteOn(CH3, note);
+    await sleep(0.6);
+    pcm.noteOff(CH3, note);
+  }
+  await sleep(0.3);
+}</template>
+<template id="split-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/demo-split.json");
+for (const note of ["A#3", "B3", "C4", "C#4", "C4", "B3"]) {
+  pcm.noteOn(CH1, note);
+  await sleep(0.25);
+  pcm.noteOff(CH1, note);
+  await sleep(0.05);
+}</template>
+<template id="split-bend-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/demo-pcm-wave-split.json", {show:true});
+pcm.setBendRange(CH1, 2);
+pcm.setPitchLfo(CH1, 0, 0);
+pcm.setVolume(CH1, 110);
+pcm.setPan(CH1, 64);
+
+const boundary = 60; // C4. Match the split point you set in Voice Group.
+const amount = 32;   // Half of a two-semitone range = one semitone.
+for (const [key, bend] of [
+  [boundary - 1, amount], // B3 PCM rises to C4.
+  [boundary, 0],          // Direct C4 plays Wave.
+  [boundary, -amount]     // C4 Wave falls to B3.
+]) {
+  pcm.setPitchBend(CH1, 0);
+  pcm.noteOn(CH1, key);
+  await sleep(0.35);
+  pcm.setPitchBend(CH1, bend);
+  await sleep(0.55);
+  pcm.noteOff(CH1, key);
+  await sleep(0.15);
+}
+pcm.setPitchBend(CH1, 0);</template>
+<template id="split-release-code">const gap = 0.08; // Seconds from C4 key-up to E4 key-down. Edit and Apply.
+const pcm = await useSoundChip("mp2k");
+pcm.setPitchBend(CH1, 0);
+pcm.setPitchLfo(CH1, 0, 0);
+pcm.setVolume(CH1, 100);
+pcm.setPan(CH1, 64);
+pcm.setReverb(0);
+pcm.setPseudoEcho(CH1, 0, 0);
+
+async function phrase() {
+  pcm.noteOn(CH1, "C4");
+  await sleep(0.55);
+  pcm.noteOff(CH1, "C4");
+  await sleep(gap);
+  pcm.noteOn(CH1, "E4");
+  await sleep(0.55);
+  pcm.noteOff(CH1, "E4");
+  await sleep(1.2);
+}
+
+// PCM: the C4 tail and the new E4 can occupy separate voices.
+pcm.setPreset(CH1, "/demo-bass.wav.json", {release:248, show:true});
+await phrase();
+// Wave: E4 takes the single Wave voice and starts its own attack.
+pcm.setWave(CH1, "stairs", {attack:2, decay:0, sustain:15, release:2});
+await phrase();</template>
+<template id="bgm-effect-code">const mp2k = await useSoundChip("mp2k");
+const bass = mp2k.playSong({
+  version: 1, bpm: 100, tracks: [{channel: CH1, program: 0,
+    notes: [48, 55, 50, 55].map((note, i) => ({tick: i * 24, duration: 20, note}))}]
+});
+const signal = async () => {
+  await sleep(0.4);
+  await mp2k.playEffect({
+    version: 1, bpm: 160, tracks: [{channel: CH1, program: 2,
+      changes: [{tick: 0, control: "pan", value: 110}],
+      notes: [72, 79, 84].map((note, i) => ({tick: i * 8, duration: 6, note, priority: 12}))}]
+  });
+};
+await Promise.all([bass, signal()]);</template>
+<template id="pattern-round-code">const mp2k = await useSoundChip("mp2k");
+const phrase = (note, program) => ({
+  endTick: 12,
+  tracks: [{channel: CH1, program, notes: [{tick: 0, duration: 8, note}]}]
+});
+await mp2k.playSong({
+  version: 1, ppq: 24, bpm: 110,
+  patterns: {intro: phrase("G3", 0), bass: phrase("C3", 0), reply: phrase("G4", 2)},
+  order: [
+    {call: "intro"}, {label: "verse"}, {call: "bass", repeat: 2},
+    {call: "reply"}, {jump: "verse"} // Replace the jump with {end:true} to finish.
+  ]
+});</template>
+<template id="scheduled-echo-code">const mp2k = await useSoundChip("mp2k");
+const phrase = ["C4", "E4", "G4", "D4"];
+// Edit the phrase or tempo. CH2 answers six ticks after each CH1 attack.
+const notes = phrase.map((note, i) => ({tick: i * 12, duration: 8, note}));
+const answer = notes.map(n => ({...n, tick: n.tick + 6, velocity: 72}));
+const {events, endFrame} = mp2k.compileSong({
+  version: 1, ppq: 24, bpm: 120,
+  tracks: [
+    {channel: CH1, program: 0, notes},
+    {channel: CH2, program: 2, notes: answer}
+  ]
+});
+// Compiled frame numbers are sound updates, starting at zero.
+await mp2k.scheduleNotes(events, endFrame);</template>
+<template id="pitch-lfo-code">const mp2k = await useSoundChip("mp2k");
+const speed = 16;
+const depth = 12; // Edit depth (0–127) and Run again. Watch MP2K → LFO on CH1.
+mp2k.setPreset(CH1, "/demo-loop-bass.wav.json", {playbackRate: "pitched", show: true});
+mp2k.setPitchLfo(CH1, 0, 0);
+mp2k.noteOn(CH1, "C4");
+await sleep(1);
+mp2k.setPitchLfo(CH1, speed, depth);
+await sleep(2);
+mp2k.setPitchLfo(CH1, 0, 0);
+await sleep(1);
+mp2k.noteOff(CH1, "C4");</template>
+<template id="tempo-duet-code">const mp2k = await useSoundChip("mp2k");
+// Four quarter notes. At tick 48 both tracks slow down together.
+await mp2k.playSong({
+  version: 1, ppq: 24, bpm: 144, endTick: 96,
+  tempos: [{tick: 48, bpm: 96}],
+  tracks: [
+    {channel: CH1, bank: 0, program: 0, notes: [
+      {tick: 0, duration: 24, note: "C3"},
+      {tick: 24, duration: 8, note: "C3", tie: true}, // Keep the bass sounding.
+      {tick: 48, duration: 36, note: "G2"}
+    ]},
+    {channel: CH2, bank: 0, program: 2, changes: [
+      {tick: 36, control: "pan", value: 0},
+      {tick: 60, control: "pan", value: 127},
+      {tick: 72, control: "pan", value: 64},
+      {tick: 72, control: "program", value: 1} // Last answer on Square 1.
+    ], notes: [
+      {tick: 12, duration: 8, note: "G4", velocity: 80},
+      {tick: 36, duration: 8, note: "E4", velocity: 70},
+      {tick: 60, duration: 8, note: "D4", velocity: 80},
+      {tick: 72, duration: 12, note: "C4", velocity: 90}
+    ]}
+  ]
+});</template>
+<template id="pocket-relay-code">const mp2k = await useSoundChip("mp2k");
+mp2k.setPreset(CH1, "/pocket-relay.json", {show:true});
+mp2k.setPitchBend(CH1, 0);
+mp2k.setPitchLfo(CH1, 0, 0);
+mp2k.setVolume(CH1, 100);
+mp2k.setPan(CH1, 64);
+
+// Eight eighth-notes per bar. Each step lasts this many MP2K updates.
+const step = 12;
+/** @type {[number, number[], [number, number][]][]} */
+const bars = [
+  // Held PCM bass, Square melody (0 = rest), Noise hits [step, key].
+  [48, [64,0,67,0,69,67,0,64], [[2,72],[6,74]]],
+  [43, [62,0,67,69,0,67,62,0], [[2,72],[7,74]]],
+  [45, [64,0,69,0,71,69,67,0], [[2,72],[6,74]]],
+  [41, [65,0,69,67,0,65,64,0], [[2,72],[5,74],[7,72]]],
+  [48, [],                     [[0,72],[2,74],[4,72],[6,74]]],
+  [43, [0,0,0,0,62,64,67,0],   [[0,72],[2,74],[6,72]]],
+  [41, [65,69,0,67,65,0,64,62], [[2,72],[6,74]]],
+  [43, [67,0,62,0,64,0,0,0],    [[2,72],[5,74],[7,72]]]
+];
+const events = [];
+function add(frame, duration, note, velocity) {
+  events.push({track:CH1, frame, note, velocity},
+              {track:CH1, frame:frame + duration, note, off:true});
+}
+for (const [bar, [bass, melody, hits]] of bars.entries()) {
+  const start = bar * 8 * step;
+  add(start, 8 * step, bass, 96);
+  melody.forEach((key, i) => {
+    if (key) add(start + i * step, step - 2, key, 84);
+  });
+  for (const [i, key] of hits) add(start + i * step, 4, key, 88);
+}
+events.sort((a, b) => a.frame - b.frame);
+// Stop leaves the split on CH1 for the keyboard.
+while (true) await mp2k.scheduleNotes(events);</template>
+<template id="kit-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/demo-kit.json");
+for (const note of ["C4", "D4", "D4", "C4"]) {
+  pcm.noteOn(CH1, note);
+  await sleep(0.25);
+}</template>
+<template id="boundary-code">const pcm = await useSoundChip("mp2k");
+pcm.setVoiceLimit(4);
+pcm.setReverb(0);
+for (const track of [CH1, CH2, CH3]) {
+  pcm.setPreset(track, "/demo-bass.wav.json", {release: 128});
+  pcm.setPseudoEcho(track, 0, 0);
+  pcm.setVolume(track, 90);
+  pcm.setPan(track, 64);
+  pcm.setPitchBend(track, 0);
+}
+const results = [];
+for (const request of [15, 16]) { // Move the C5 request by one mixer update.
+  const events = [
+    {frame: 0, track: CH2, note: "C3"},
+    {frame: 1, track: CH3, note: "C#3"},
+    {frame: 2, track: CH2, note: "D3"},
+    {frame: 3, track: CH3, note: "D#3"},
+    {frame: 8, track: CH2, note: "C3", off: true},
+    {frame: 12, track: CH3, note: "D#3", off: true},
+    {frame: request, track: CH1, note: "C5", priority: 1, inspect: true},
+    {frame: 36, track: CH3, note: "C#3", off: true},
+    {frame: 36, track: CH2, note: "D3", off: true},
+    {frame: 36, track: CH1, note: "C5", off: true},
+  ];
+  // Leave 16 updates for the previous chord to finish releasing.
+  const [hit] = await pcm.scheduleNotes(events.map(e => ({...e, frame: e.frame + 16})));
+  results.push("Update " + request + (hit.voice ? " → Voice " + hit.voice : " → rejected"));
+}
+return results.join(" · ");</template>
+<template id="voices-code">const pcm = await useSoundChip("mp2k");
+for (const track of [CH1, CH2, CH3]) {
+  pcm.setPreset(track, "/demo-bass.wav.json");
+  pcm.setVolume(track, 90);
+  pcm.setPan(track, 64);
+  pcm.setPitchBend(track, 0);
+}
+pcm.noteOn(CH1, "C2", {priority: 12});
+for (const note of ["E3", "G3", "B3"]) pcm.noteOn(CH3, note, {priority: 8});
+await sleep(0.7);
+pcm.noteOn(CH2, "D4", {priority: 1});  // Only sounds with a free slot.
+await sleep(0.8);
+pcm.noteOff(CH2, "D4");
+pcm.noteOn(CH2, "C4", {priority: 12}); // With four slots, replaces B3.
+await sleep(1);
+for (const track of [CH1, CH2, CH3]) pcm.noteOff(track);</template>
+<template id="tail-code">const pcm = await useSoundChip("mp2k");
+pcm.setReverb(0);
+pcm.setPreset(CH2, "/demo-bass.wav.json");
+for (const level of [0, 48]) {
+  pcm.setPseudoEcho(CH2, level, 24);
+  pcm.noteOn(CH2, "C4");
+  await sleep(0.3);
+  pcm.noteOff(CH2);
+  await sleep(0.8);
+}
+pcm.setPseudoEcho(CH2, 0, 0);</template>
+<template id="reverb-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH3, "/demo-kick.wav.json");
+pcm.setVolume(CH3, 110);
+pcm.setPan(CH3, 64);
+pcm.setPitchBend(CH3, 0);
+for (const depth of [0, 32, 64]) {
+  pcm.setReverb(depth);
+  pcm.noteOn(CH3, "C4");
+  await sleep(1);
+}</template>
+</section>
+</div></div></main><script type="module" src="./browser.mjs"></script></html>
